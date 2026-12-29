@@ -45,6 +45,11 @@ A full-featured Home Assistant integration for [Norish](https://github.com/noris
 - Norish parses amount and unit from the text, e.g. `2 kg flour`
 - Works with voice assistants ("Add milk to Norish Unsorted")
 
+### 🥫 Pantry
+- The Norish pantry as its own To-do list — **add and delete** foods from Home Assistant
+- Food names are shown in Home Assistant's language when Norish knows them
+- Needs a Norish version with the pantry API (available in **v0.28.0-beta**); on older versions the list is not created
+
 ### 📷 Camera Entities
 - One camera entity per meal type (Breakfast, Lunch, Dinner, Snack)
 - Locally cached images for fast display
@@ -201,6 +206,14 @@ data:
   item: "2 kg flour"
 ```
 
+### To-do (pantry)
+
+| Entity | Description |
+|--------|-------------|
+| `todo.norish_pantry` | Foods in the Norish pantry (only on Norish versions with a pantry) |
+
+Adding an item adds the food to the pantry, deleting an item removes it. Pantry foods have no amount and no done state, so they cannot be renamed or checked off.
+
 ### Cameras
 
 | Entity | Description |
@@ -353,7 +366,7 @@ Norish limits every API key to **500 requests per hour** (Better Auth rate limit
 
 Since v1.8.0 the integration prevents this:
 
-1. **One request per poll** — calendar and shopping list are fetched together in a single batched request. Recipe details, images and the store list are cached and only fetched when something changes (store list at most once a day).
+1. **One request per poll** — calendar, shopping list and pantry are fetched together in a single batched request. Recipe details, images and the store list are cached and only fetched when something changes (store list at most once a day).
 2. **Nightly quiet window, 03:00–04:05 (local time)** — no polling at all. This gap of more than an hour resets the counter every night. Your entities keep showing the last data; changes you make (e.g. checking off an item) are still sent.
 3. **65-minute pause instead of "Reconfigure"** — if Norish still rejects the key (3 failed polls in a row and a direct check also fails), all requests pause for 65 minutes so the limit can reset. Entities keep their last data.
 4. **"Reconfigure" only for a really invalid key** — if the key is still rejected after that pause, Home Assistant asks you for a new key.

@@ -39,6 +39,11 @@ Eine vollständige Home Assistant Integration für [Norish](https://github.com/n
 - Artikel mit Menge und Einheit
 - Erstellen, aktualisieren und löschen
 
+### 🥫 Vorratskammer
+- Die Norish-Vorratskammer als eigene Todo-Liste — Lebensmittel **hinzufügen und löschen**
+- Namen werden in der Sprache von Home Assistant angezeigt, sofern Norish sie kennt
+- Benötigt eine Norish-Version mit Vorratskammer-API (in **v0.28.0-beta** enthalten); bei älteren Versionen wird die Liste nicht angelegt
+
 ### 📷 Kamera-Entitäten
 - Eine Kamera pro Mahlzeit-Typ
 - Lokal gecachte Bilder für schnelle Anzeige
@@ -110,6 +115,7 @@ Wenn der API-Key abläuft, zeigt Home Assistant automatisch eine **„Neu konfig
 | Entität | Beschreibung |
 |---------|--------------|
 | `todo.norish_shopping_list` | Einkaufsliste |
+| `todo.norish_pantry` | Vorratskammer (nur bei Norish-Versionen, die sie unterstützen) |
 
 ### Kameras
 
