@@ -1,7 +1,8 @@
-"""Todo platform for Norish shopping list.
+"""Todo platform for Norish shopping lists and pantry.
 
 Creates one TodoListEntity per store (+ one for unsorted items).
 Add, rename, check/uncheck and delete are synced back to the Norish API.
+The pantry is a separate list that only supports add and delete.
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Norish todo lists — one per store + one for unsorted items."""
+    """Set up Norish todo lists — one per store + unsorted items + pantry."""
     coordinator: NorishCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     # Build the initial set of entities from coordinator data
@@ -62,6 +63,19 @@ async def async_setup_entry(
     entry.async_on_unload(
         coordinator.async_add_listener(_on_coordinator_update)
     )
+
+    pantry_added = False
+
+    def _add_pantry() -> None:
+        """Add the pantry once Norish returns one (older versions have none)."""
+        nonlocal pantry_added
+        if pantry_added or (coordinator.data or {}).get("pantry") is None:
+            return
+        pantry_added = True
+        async_add_entities([NorishPantryList(coordinator, entry)])
+
+    _add_pantry()
+    entry.async_on_unload(coordinator.async_add_listener(_add_pantry))
 
 
 def _build_entities(
@@ -189,3 +203,54 @@ class NorishStoreList(CoordinatorEntity, TodoListEntity):
         """Delete items — syncs back to Norish immediately."""
         _LOGGER.debug("Norish: delete items %s", uids)
         await self.coordinator.async_delete_groceries(list(uids))
+
+
+class NorishPantryList(CoordinatorEntity, TodoListEntity):
+    """The household's Norish pantry: foods without amount or done state."""
+
+    _attr_supported_features = (
+        TodoListEntityFeature.CREATE_TODO_ITEM
+        | TodoListEntityFeature.DELETE_TODO_ITEM
+    )
+
+    def __init__(self, coordinator: NorishCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the pantry list entity."""
+        super().__init__(coordinator)
+        self._attr_name = "Norish Pantry"
+        self._attr_unique_id = f"{entry.entry_id}_pantry"
+
+    @property
+    def _pantry(self) -> list[dict] | None:
+        """Return the raw pantry items, or None if Norish has no pantry."""
+        return (self.coordinator.data or {}).get("pantry")
+
+    @property
+    def available(self) -> bool:
+        """Return False if the server no longer offers a pantry."""
+        return super().available and self._pantry is not None
+
+    @property
+    def todo_items(self) -> list[TodoItem]:
+        """Return the pantry foods, named in Home Assistant's language."""
+        # Norish keys the names by base language ("de", not "de-CH")
+        language = self.hass.config.language.split("-")[0].lower()
+        return [
+            TodoItem(
+                uid=item["id"],
+                summary=(item.get("localeNames") or {}).get(language) or item["name"],
+                status=TodoItemStatus.NEEDS_ACTION,
+            )
+            for item in self._pantry or []
+        ]
+
+    async def async_create_todo_item(self, item: TodoItem) -> None:
+        """Add a food to the pantry in Norish."""
+        if not item.summary:
+            return
+        _LOGGER.debug("Norish: add '%s' to pantry", item.summary)
+        await self.coordinator.async_add_pantry_item(item.summary)
+
+    async def async_delete_todo_items(self, uids: list[str]) -> None:
+        """Remove foods from the pantry in Norish."""
+        _LOGGER.debug("Norish: remove pantry items %s", uids)
+        await self.coordinator.async_remove_pantry_items(list(uids))

@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- 🥫 **Pantry list** — the Norish pantry as a to-do list (`todo.norish_pantry`) with
+  add and delete. Fetched in the existing batched request, so it needs no extra
+  polling. On Norish versions without a pantry the list is not created.
+
+---
+
 ## [1.8.0] - 2026-10-25
 
 ### Fixed — "API key expired" after ~24 hours (rate limit, not expiry)

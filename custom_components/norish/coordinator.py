@@ -771,6 +771,28 @@ class NorishCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_refresh_after_mutation()
         return True
 
+    async def async_add_pantry_item(self, name: str) -> bool:
+        """Add a food to the Norish pantry."""
+        result = await self._post_trpc("pantry.add", {"name": name})
+        if result is None:
+            _LOGGER.error("Norish: failed to add '%s' to the pantry", name)
+            return False
+        _LOGGER.debug("Norish: added '%s' to the pantry", name)
+        await self._async_refresh_after_mutation()
+        return True
+
+    async def async_remove_pantry_items(self, item_ids: list[str]) -> bool:
+        """Remove foods from the Norish pantry (one call each, one refresh)."""
+        failed: list[str] = []
+        for item_id in item_ids:
+            if await self._post_trpc("pantry.remove", {"id": item_id}) is None:
+                failed.append(item_id)
+        if failed:
+            _LOGGER.error("Norish: failed to remove pantry items %s", failed)
+        if len(failed) < len(item_ids):
+            await self._async_refresh_after_mutation()
+        return not failed
+
     # ------------------------------------------------------------------
     # Core data update
     # ------------------------------------------------------------------
@@ -799,6 +821,8 @@ class NorishCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "calendar": [],
             "groceries": [],
             "stores": {},
+            # None = not available. Keeps the last list if this poll fails.
+            "pantry": self.data.get("pantry") if self.data else None,
         }
 
         try:
@@ -857,17 +881,18 @@ class NorishCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ------------------------------------------------------------------
 
     async def _fetch_calendar_and_groceries(self, data: dict[str, Any]) -> None:
-        """Fetch calendar entries and the grocery list in ONE request."""
+        """Fetch calendar entries, the grocery list and the pantry in ONE request."""
         today = date.today()
         start_date = (today - timedelta(days=1)).strftime("%Y-%m-%d")
         end_date = (today + timedelta(days=14)).strftime("%Y-%m-%d")
 
-        _LOGGER.debug("Norish: fetching calendar %s → %s + groceries", start_date, end_date)
+        _LOGGER.debug("Norish: fetching calendar %s → %s + groceries + pantry", start_date, end_date)
 
         batch = await self._fetch_trpc_batch(
             [
                 ("calendar.listItems", {"startISO": start_date, "endISO": end_date}),
                 ("groceries.list", None),
+                ("pantry.list", None),
             ]
         )
         if not batch:
@@ -876,6 +901,7 @@ class NorishCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._parse_calendar(data, self._safe_get_trpc_result(batch, [], index=0))
         self._parse_groceries(data, self._safe_get_trpc_result(batch, {}, index=1))
+        self._parse_pantry(data, batch)
 
     @staticmethod
     def _parse_calendar(data: dict[str, Any], items: Any) -> None:
@@ -917,6 +943,23 @@ class NorishCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "Norish: loaded %d grocery items, %d recurring",
             len(items), len(data["recurring_groceries"]),
         )
+
+    def _parse_pantry(self, data: dict[str, Any], batch: list[Any]) -> None:
+        """Store pantry.list result; on an error the previous list is kept."""
+        try:
+            missing = batch[2]["error"]["json"]["data"]["code"] == "NOT_FOUND"
+        except (KeyError, IndexError, TypeError):
+            missing = False
+        if missing:
+            # Older Norish versions have no pantry – expected, not an error
+            _LOGGER.debug("Norish: server has no pantry")
+            data["pantry"] = None
+            return
+
+        items = self._safe_get_trpc_result(batch, index=2)
+        if isinstance(items, list):
+            data["pantry"] = items
+            _LOGGER.debug("Norish: loaded %d pantry items", len(items))
 
     async def _fetch_stores_cached(self, data: dict[str, Any]) -> None:
         """Fetch the store list, using the in-memory cache when possible.
